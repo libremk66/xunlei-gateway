@@ -67,7 +67,7 @@ feishu   (Python + lark-oapi)   :18084  飞书长连接 / 通知（可选）
 
 - 一台 NAS / Linux 主机，已安装 Docker 与 Docker Compose；
 - NAS 上已运行迅雷客户端（如 [`cnk3x/xunlei`](https://github.com/cnk3x/xunlei)）并登录迅雷账号（它会作为下载 runner）；
-- 主机能访问 `ghcr.io` 和 `docker.io`（镜像在 GHCR，如拉取提示 401 先 `docker login ghcr.io`）。
+- 主机能访问 `ghcr.io` 和 `docker.io`（镜像为公开 GHCR 包，无需登录即可拉取）。
 
 ### 1. 下载 compose 并启动
 
