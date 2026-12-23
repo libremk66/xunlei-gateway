@@ -65,14 +65,12 @@ static string DetectAuthMode()
     return mode switch
     {
         "token" or "password" => mode,
-        "" => string.IsNullOrWhiteSpace(Env("XUNLEI_ACCESS_TOKEN")) ? "password" : "token",
+        "" => "token",
         _ => throw new InvalidOperationException("XUNLEI_AUTH_MODE 只能是 password 或 token"),
     };
 }
 
 var authMode = DetectAuthMode();
-
-var gatewayApiKey = Env("GATEWAY_API_KEY");
 
 var dataDir = Env("DATA_DIR");
 if (string.IsNullOrWhiteSpace(dataDir))
@@ -85,6 +83,10 @@ Directory.CreateDirectory(dataDir);
 Directory.CreateDirectory(keysDir);
 TrySetMode(dataDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 TrySetMode(keysDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+// 未显式提供环境变量时，首次启动自动生成并持久化到 <data-dir>/secrets。
+RuntimeSecrets.Ensure(dataDir);
+var gatewayApiKey = Env("GATEWAY_API_KEY");
 
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(keysDir))

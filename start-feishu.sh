@@ -23,18 +23,13 @@ if [[ -f .env ]]; then
 fi
 
 if [[ "${1:-}" == "--discover-open-id" ]]; then
-  required=(FEISHU_APP_ID FEISHU_APP_SECRET)
-else
-  # 应用配置可以由设置页保存到网关；bridge token 仍是 sidecar 的启动凭据。
-  required=(FEISHU_BRIDGE_TOKEN)
+  for key in FEISHU_APP_ID FEISHU_APP_SECRET; do
+    if [[ -z "${!key:-}" ]]; then
+      echo "$key 未配置；请先在 .env 填写飞书应用凭据。" >&2
+      exit 1
+    fi
+  done
 fi
-
-for key in "${required[@]}"; do
-  if [[ -z "${!key:-}" ]]; then
-    echo "$key 未配置；请先在 .env 或设置页填写飞书配置。" >&2
-    exit 1
-  fi
-done
 
 export PYTHONUNBUFFERED=1
 

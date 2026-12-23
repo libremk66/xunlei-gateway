@@ -1,93 +1,78 @@
 name: xunlei-gateway
 
-# 镜像由 GitHub Actions 构建并推送到 GHCR；本文件只负责拉取和运行。
-# 三个服务都使用 host 网络：gateway 18080、worker 127.0.0.1:18082、
-# feishu 出站；内部回环接口无需 bridge/NAT。
+# 三个容器（gateway / 登录 worker / 飞书 sidecar）用 host 网络通过 127.0.0.1 互通。
+# 首次启动时网关会自动生成所需的密钥并写入数据目录，无需手工配置。
 #
-# ★ = 需要你在 .env 里修改/填写；☆ = 可选；未标记的通常不要改。
-# 本文件一般不用改；用户配置在 .env（从 .env.example 复制，chmod 600）。
+# 一般只需要按需改下面这几项（都可以不改，使用默认值）：
+#   PORT        WebUI / REST API 端口，默认 18080
+#   DATA_DIR    数据目录（宿主机路径），默认 ./data；启动前先 mkdir -p ./data
+#   PUID/PGID   容器运行用户，需与 DATA_DIR 所有者一致，默认 1000
+#   TZ          时区，默认 Asia/Shanghai
+#   IMAGE_TAG   镜像版本，默认 v0.4.0
+#
+# 高级配置（可选）：在同目录放一个 .env 文件即可覆盖环境变量，见 README「高级配置」。
+
+x-common: &common
+  restart: unless-stopped
+  pull_policy: always
+  network_mode: host
+  user: "${PUID:-1000}:${PGID:-1000}"
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
   gateway:
-    # ★ 镜像版本由 .env 的 IMAGE_TAG 决定；生产固定 v0.3.0，回滚用 sha-xxxx。
-    image: ghcr.io/libremk66/xunlei-gateway:${IMAGE_TAG:-latest}
+    <<: *common
+    image: ghcr.io/libremk66/xunlei-gateway:${IMAGE_TAG:-v0.4.0}
     container_name: xunlei-gateway
-    restart: unless-stopped
-    pull_policy: always
-    network_mode: host
-    # ★ PUID/PGID 必须与 ./data 所有者一致（单用户 NAS 通常 1000）。
-    user: "${PUID:-1000}:${PGID:-1000}"
-
-    # ★ .env 由 .env.example 复制；权限 600，不要提交。
     env_file:
-      - .env
-
+      - path: .env
+        required: false
     environment:
-      ASPNETCORE_URLS: http://0.0.0.0:18080
+      ASPNETCORE_URLS: http://0.0.0.0:${PORT:-18080}
       DATA_DIR: /data
       DOTNET_EnableDiagnostics: "0"
       HOME: /tmp
-      # ★ 时区
-      TZ: ${TZ:-Asia/Shanghai}
-
+      TZ: "${TZ:-Asia/Shanghai}"
     volumes:
-      # ★ 持久数据目录（管理员/加密 token/飞书配置/盐链）；不要指向空目录。
-      - ./data:/data
-
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-
+      - "${DATA_DIR:-./data}:/data"
     mem_limit: 512m
     cpus: 1.0
-
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18080/healthz"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:${PORT:-18080}/healthz"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 20s
 
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
   worker:
-    image: ghcr.io/libremk66/xunlei-gateway-worker:${IMAGE_TAG:-latest}
+    <<: *common
+    image: ghcr.io/libremk66/xunlei-gateway-worker:${IMAGE_TAG:-v0.4.0}
     container_name: xunlei-worker
-    restart: unless-stopped
-    pull_policy: always
-    network_mode: host
-    user: "${PUID:-1000}:${PGID:-1000}"
-
     depends_on:
       gateway:
         condition: service_healthy
-
+    env_file:
+      - path: .env
+        required: false
     environment:
-      WORKER_TOKEN: ${WORKER_TOKEN:?WORKER_TOKEN is required}
       WORKER_HOST: 127.0.0.1
       WORKER_PORT: "18082"
       HOME: /tmp
-      TZ: ${TZ:-Asia/Shanghai}
-
-    read_only: true
-    tmpfs:
-      - /tmp
-    shm_size: 512m
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      # 只读挂载数据目录：读取网关自动生成的 worker token。
+      - "${DATA_DIR:-./data}:/data:ro"
     mem_limit: 2g
     cpus: 2.0
-
+    shm_size: 512m
     healthcheck:
       test:
         [
@@ -101,51 +86,25 @@ services:
       retries: 3
       start_period: 20s
 
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
   feishu:
-    image: ghcr.io/libremk66/xunlei-gateway-feishu:${IMAGE_TAG:-latest}
+    <<: *common
+    image: ghcr.io/libremk66/xunlei-gateway-feishu:${IMAGE_TAG:-v0.4.0}
     container_name: xunlei-feishu
-    restart: unless-stopped
-    pull_policy: always
-    network_mode: host
-
     depends_on:
       gateway:
         condition: service_healthy
-
+    env_file:
+      - path: .env
+        required: false
     environment:
-      # ☆ 应用配置可在 WebUI 设置页保存；这里留空即可回退到设置页/DB。
-      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
-      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
-      FEISHU_ALLOWED_OPEN_ID: ${FEISHU_ALLOWED_OPEN_ID:-}
-      # ★ 必填：网关与 sidecar 的内部 token，两边一致。
-      FEISHU_BRIDGE_TOKEN: ${FEISHU_BRIDGE_TOKEN:?FEISHU_BRIDGE_TOKEN is required}
-      FEISHU_GATEWAY_URL: http://127.0.0.1:18080
-      FEISHU_API_BASE: ${FEISHU_API_BASE:-https://open.feishu.cn}
-      FEISHU_HEALTH_PORT: ${FEISHU_HEALTH_PORT:-18084}
-      # ☆ sidecar 拉取设置页配置的间隔（秒）
-      FEISHU_CONFIG_POLL_SECONDS: ${FEISHU_CONFIG_POLL_SECONDS:-10}
+      FEISHU_GATEWAY_URL: http://127.0.0.1:${PORT:-18080}
+      FEISHU_API_BASE: https://open.feishu.cn
+      FEISHU_HEALTH_PORT: "18084"
+      FEISHU_CONFIG_POLL_SECONDS: "10"
       HOME: /tmp
-      TZ: ${TZ:-Asia/Shanghai}
-
-    read_only: true
-    tmpfs:
-      - /tmp
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-
+      TZ: "${TZ:-Asia/Shanghai}"
+    volumes:
+      # 只读挂载数据目录：读取网关自动生成的 bridge token。
+      - "${DATA_DIR:-./data}:/data:ro"
     mem_limit: 256m
     cpus: 0.5
-
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"

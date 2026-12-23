@@ -1,5 +1,23 @@
 # 变更记录
 
+## v0.4.0 — 2026-12-23
+
+### 新增
+- 零配置部署：只需一个 `docker-compose.yaml` 即可启动，不再需要 `.env` 与手工填写密钥。
+- 首次启动自动生成 `CREDENTIAL_MASTER_KEY`、`WORKER_TOKEN`、`FEISHU_BRIDGE_TOKEN`、`GATEWAY_API_KEY`，
+  保存到数据目录 `secrets/`（权限 600）；登录 worker 与飞书 sidecar 从同一数据目录只读读取。
+
+### 变更
+- `docker-compose.yaml` 精简为单文件：端口 `PORT`、数据目录 `DATA_DIR`、`PUID/PGID`、`TZ`、`IMAGE_TAG`
+  都有默认值，按需改 compose 顶部几行即可；`.env` 变为可选的高级覆盖（`.env.example` 同步精简）。
+- 飞书 sidecar 在 WebUI 尚未保存飞书 App 配置时等待而不是崩溃重启。
+- 迅雷认证模式默认 `token`（未设置 `XUNLEI_AUTH_MODE` 时）。
+
+### 升级说明
+- 已有部署（`.env` 或环境变量中已有密钥）无需改动：显式设置的环境变量仍优先于自动生成。
+- 新部署直接 `docker compose up -d` 即可；API Key 在 `<数据目录>/secrets/api_key`。
+- 数据库无迁移。
+
 ## v0.3.0 — 2026-12-23
 
 ### 新增

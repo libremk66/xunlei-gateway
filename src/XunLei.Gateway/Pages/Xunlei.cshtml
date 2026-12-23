@@ -89,7 +89,7 @@ else if (Model.ShowLoginFailure)
     <div class="panel-head"><h2>迅雷登录</h2></div>
     @if (!Model.LoginConfigured)
     {
-        <div class="alert alert-error">项目内登录未配置：需要 CREDENTIAL_MASTER_KEY、WORKER_TOKEN 与登录 worker。</div>
+        <div class="alert alert-error">项目内登录未就绪：请确认登录 worker 容器正在运行。</div>
     }
     else
     {

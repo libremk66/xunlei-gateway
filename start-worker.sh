@@ -22,10 +22,5 @@ if [[ -f .env ]]; then
   done < .env
 fi
 
-if [[ -z "${WORKER_TOKEN:-}" ]]; then
-  echo "WORKER_TOKEN 未配置；请先运行 token-configure.sh 或手动写入 .env" >&2
-  exit 1
-fi
-
 export PYTHONUNBUFFERED=1
 exec python3 scripts/xunlei-login-worker.py

@@ -61,88 +61,96 @@ feishu   (Python + lark-oapi)   :18084  飞书长连接 / 通知（可选）
 
 ## 部署（Docker Compose）
 
-只需要两个文件：仓库里的 [`docker-compose.yaml`](docker-compose.yaml) 和 [`.env.example`](.env.example)。
+**只需要一个 `docker-compose.yaml` 文件**，首次启动会自动生成所有密钥并保存在数据目录里，不需要 `.env`。
 
 ### 前置条件
 
 - 一台 NAS / Linux 主机，已安装 Docker 与 Docker Compose；
 - NAS 上已运行迅雷客户端（如 [`cnk3x/xunlei`](https://github.com/cnk3x/xunlei)）并登录迅雷账号（它会作为下载 runner）；
-- 主机能访问 `ghcr.io` 和 `docker.io`。
+- 主机能访问 `ghcr.io` 和 `docker.io`（镜像在 GHCR，如拉取提示 401 先 `docker login ghcr.io`）。
 
-### 1. 下载文件
+### 1. 下载 compose 并启动
 
 ```bash
 mkdir -p /opt/xunlei-gateway && cd /opt/xunlei-gateway
 curl -fsSLO https://raw.githubusercontent.com/libremk66/xunlei-gateway/main/docker-compose.yaml
-curl -fsSLO https://raw.githubusercontent.com/libremk66/xunlei-gateway/main/.env.example
-cp .env.example .env
-chmod 600 .env
-```
-
-> 镜像包在 GHCR。如拉取提示 401 / 未授权，先 `docker login ghcr.io`。
-
-### 2. 修改 `.env`（初次部署只改这些）
-
-打开 `.env`，只需要改下面带 ★ 的几项（其他都可以保持默认）：
-
-| 变量 | 改成什么 |
-|---|---|
-| `GATEWAY_API_KEY` | 随机 API Key，例如 `openssl rand -hex 24` |
-| `CREDENTIAL_MASTER_KEY` | 32 字节主密钥，例如 `openssl rand -base64 32`；**固定不变**，丢失后已保存的凭据无法解密 |
-| `WORKER_TOKEN` | 网关 ↔ 登录 worker 的内部 token，例如 `openssl rand -hex 32` |
-| `FEISHU_BRIDGE_TOKEN` | 网关 ↔ 飞书 sidecar 的内部 token，例如 `openssl rand -hex 32`（暂不用飞书也要填，compose 会校验） |
-| `PUID` / `PGID` | 运行容器的 UID/GID，需与 `./data` 目录所有者一致（多数 NAS 为 `1000`） |
-
-其余如 `XUNLEI_AUTH_MODE=token`、`XUNLEI_CLIENT_ID`、`XUNLEI_CLIENT_VERSION` 已有默认值，**不用改**；
-`XUNLEI_ACCESS_TOKEN` / `XUNLEI_DEVICE_ID` / `XUNLEI_ALGORITHMS` 留空即可，首次启动后在 WebUI 完成登录和配置（见下一步）。
-
-### 3. 启动
-
-```bash
+mkdir -p ./data
 docker compose up -d
 docker compose ps        # 三个服务应为 running / healthy
 ```
 
-### 4. 初始化 WebUI 并登录迅雷
+### 2. 按需改几项参数（可不改）
+
+打开 `docker-compose.yaml` 顶部，按需修改这几项即可：
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `PORT` | `18080` | WebUI / REST API 端口 |
+| `DATA_DIR` | `./data` | 数据持久化目录（数据库、密钥）；需先 `mkdir -p ./data` |
+| `PUID` / `PGID` | `1000` | 容器运行用户，需与数据目录所有者一致 |
+| `TZ` | `Asia/Shanghai` | 时区 |
+| `IMAGE_TAG` | `v0.4.0` | 镜像版本；升级时改这里 |
+
+### 3. 初始化 WebUI 并登录迅雷
 
 1. 浏览器打开 `http://<NAS-IP>:18080/`，首次会进入 **Setup** 页，创建 WebUI 管理员账号。
 2. 登录后进入 **迅雷账号** 页 → **网页登录**：页面内嵌浏览器画面，直接在里面完成迅雷登录（短信验证码、图片 / 滑块验证都可以）。登录成功后 token 会加密保存到数据库。
    - 也可以先把手机号 / 密码保存到账号页，再用 **短信码** 模式（验证码可在此页或飞书提交）。
-3. **保存迅雷签名盐链**（一次性）：登录完成后打开 `https://pan.xunlei.com/yc/home/`，F12 → Console 运行 [`scripts/browser-token-copy-full.js`](scripts/browser-token-copy-full.js)，把输出的 `algorithms` 数组粘贴到 **设置 → 迅雷签名盐链** 保存即可。盐链随迅雷前端更新失效时需要重新取一次。
+3. **保存迅雷签名盐链**（一次性）：打开 `https://pan.xunlei.com/yc/home/`，F12 → Console 运行 [`scripts/browser-token-copy-full.js`](scripts/browser-token-copy-full.js)，把输出的 `algorithms` 数组粘贴到 **设置 → 迅雷签名盐链** 保存即可。盐链随迅雷前端更新失效时需要重新取一次。
 4. 回到 **仪表盘**，应能看到 NAS 上的迅雷设备；点 **加任务** 粘贴磁力 / HTTP(S) / ed2k 链接或上传 `.torrent` 种子文件，解析后勾选文件提交。任务会出现在 NAS 迅雷客户端的任务列表里并开始下载。
+
+### 4. 密钥与数据目录
+
+首次启动时网关自动生成并保存以下内容到 `<数据目录>/secrets/`（权限 600），worker / 飞书 sidecar 从同一目录只读读取：
+
+| 文件 | 用途 |
+|---|---|
+| `master.key` | `CREDENTIAL_MASTER_KEY`，加密保存迅雷账号 / token / 飞书 Secret |
+| `worker_token` | 网关 ↔ 登录 worker 的内部 token |
+| `feishu_bridge_token` | 网关 ↔ 飞书 sidecar 的内部 token |
+| `api_key` | REST API 的 `X-API-Key`（**调用 API 时需要**） |
+
+备份数据目录时连同 `secrets/` 一起备份；**不要删除 `master.key`**，否则已保存的迅雷凭据无法解密（需要重新登录）。
 
 ### 升级
 
 ```bash
-# 修改 .env 里的 IMAGE_TAG 为目标版本（或 latest），然后：
+# 修改 docker-compose.yaml 的 IMAGE_TAG 为目标版本（或 latest），然后：
 docker compose pull
 docker compose up -d
 ```
 
 数据在 `./data`，升级不需要迁移。回滚把 `IMAGE_TAG` 改回旧版本（或 `sha-xxxx`）重新 `up -d`。
 
+### 高级配置（可选）
+
+需要覆盖默认值时，在 compose 同目录放一个 `.env` 文件（参考 [`.env.example`](.env.example)）：
+例如 `XUNLEI_EXPECTED_TARGET`、`FEISHU_APP_ID` 等；不创建 `.env` 时一切按默认值 + WebUI 设置工作。
+
 ## 配置速查
 
-完整变量与注释见 [`.env.example`](.env.example)。配置分两层：
+配置分两层：
 
 | 层 | 位置 | 生效方式 | 管理内容 |
 |---|---|---|---|
-| 部署环境 | `.env` | 重建容器（`docker compose up -d`） | 数据目录、PUID/PGID、主密钥、内部 token、API Key、镜像 tag、时区 |
-| WebUI | `./data/gateway.db` | 保存后立即生效 | 管理员密码、飞书 App 配置、迅雷签名盐链、迅雷账号与 token、通知开关 |
+| 部署环境 | `docker-compose.yaml` 顶部变量（或可选 `.env`） | 重建容器（`docker compose up -d`） | 端口、数据目录、PUID/PGID、时区、镜像 tag |
+| WebUI | `<数据目录>/gateway.db` | 保存后立即生效 | 管理员密码、飞书 App 配置、迅雷签名盐链、迅雷账号与 token、通知开关 |
 
-常用环境变量：
+常用环境变量（均可不配）：
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `IMAGE_TAG` | `.env.example` 里为当前版本 | 镜像版本；建议固定为发布 tag |
-| `GATEWAY_API_KEY` | 空 | REST API 的 `X-API-Key`；留空则不校验 |
-| `CREDENTIAL_MASTER_KEY` | 空 | 加密密钥，丢失后已存凭据无法解密 |
-| `WORKER_TOKEN` | 空 | 网关 ↔ 登录 worker |
-| `FEISHU_BRIDGE_TOKEN` | 空 | 网关 ↔ 飞书 sidecar |
+| `PORT` | `18080` | WebUI / API 端口 |
+| `DATA_DIR` | `./data` | 数据目录 |
+| `PUID` / `PGID` | `1000` | 容器运行用户 |
+| `TZ` | `Asia/Shanghai` | 容器时区 |
+| `IMAGE_TAG` | `v0.4.0` | 镜像版本；建议固定为发布 tag |
 | `XUNLEI_AUTH_MODE` | `token` | `token` 或 `password` |
 | `XUNLEI_ALGORITHMS` | 空 | 签名盐链 JSON（也可在 WebUI 保存） |
 | `XUNLEI_EXPECTED_TARGET` | 空 | 可选，强校验目标设备 `target` |
-| `TZ` | `Asia/Shanghai` | 容器时区 |
+| `GATEWAY_API_KEY` | 自动生成 | 显式指定时覆盖自动生成的 API Key |
+| `CREDENTIAL_MASTER_KEY` | 自动生成 | 显式指定时覆盖自动生成的主密钥 |
+| `WORKER_TOKEN` / `FEISHU_BRIDGE_TOKEN` | 自动生成 | 同上 |
 
 ## WebUI 页面
 
@@ -157,7 +165,13 @@ docker compose up -d
 
 ## REST API
 
-除 `/healthz` 外，`/api/v1/*` 需要请求头 `X-API-Key: <GATEWAY_API_KEY>`。完整的 OpenAPI 文档在 `/swagger`。
+除 `/healthz` 外，`/api/v1/*` 需要请求头 `X-API-Key`。首次启动自动生成的 API Key 在数据目录的 `secrets/api_key` 文件里：
+
+```bash
+cat ./data/secrets/api_key
+```
+
+完整的 OpenAPI 文档在 `/swagger`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -175,9 +189,10 @@ docker compose up -d
 | DELETE | `/api/v1/tasks/{id}?target=...&deleteFiles=false` | 删除任务（可选删文件） |
 
 ```bash
-curl -s -H "X-API-Key: $GATEWAY_API_KEY" http://127.0.0.1:18080/api/v1/clients
+KEY=$(cat ./data/secrets/api_key)
+curl -s -H "X-API-Key: $KEY" http://127.0.0.1:18080/api/v1/clients
 curl -s -X POST http://127.0.0.1:18080/api/v1/downloads \
-  -H "X-API-Key: $GATEWAY_API_KEY" -H 'Content-Type: application/json' \
+  -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
   -d '{"target":"device_id#...","url":"magnet:?xt=urn:btih:..."}'
 ```
 

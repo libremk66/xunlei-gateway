@@ -29,9 +29,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from playwright.sync_api import sync_playwright
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # pragma: no cover
+    print("缺少 playwright；请先 pip install playwright==1.62.0", file=sys.stderr)
+    sys.exit(1)
 
-WORKER_TOKEN = (os.environ.get("WORKER_TOKEN") or "").strip()
+def _load_token():
+    token = (os.environ.get("WORKER_TOKEN") or "").strip()
+    if token:
+        return token
+    # 零配置部署：网关首次启动会把自动生成的 token 写到数据目录 secrets/。
+    for path in (
+        os.environ.get("WORKER_TOKEN_FILE", ""),
+        "/data/secrets/worker_token",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "secrets", "worker_token"),
+    ):
+        if path and os.path.isfile(path):
+            try:
+                value = open(path, encoding="utf-8").read().strip()
+                if value:
+                    return value
+            except OSError:
+                pass
+    return ""
+
+
+WORKER_TOKEN = _load_token()
 HOST = os.environ.get("WORKER_HOST", "127.0.0.1")
 PORT = int(os.environ.get("WORKER_PORT", "18082"))
 LOGIN_URL = os.environ.get("XUNLEI_LOGIN_URL", "https://pan.xunlei.com/yc/home/")
@@ -66,7 +90,7 @@ LOGIN_DATA_JS = """
 """
 
 if not WORKER_TOKEN:
-    print("WORKER_TOKEN 未配置；拒绝启动。", file=sys.stderr)
+    print("WORKER_TOKEN 未配置（环境变量或 data/secrets/worker_token 均不存在）；拒绝启动。", file=sys.stderr)
     sys.exit(1)
 
 sessions = {}

@@ -398,7 +398,7 @@ public sealed class LoginService
         if (!IsConfigured)
         {
             throw new LoginUnavailableException(
-                "项目内登录未配置：需要 CREDENTIAL_MASTER_KEY、WORKER_URL、WORKER_TOKEN，并启动登录 worker。");
+                "项目内登录未配置：请确认登录 worker 容器正在运行（WORKER_TOKEN 未读取到）。");
         }
     }
 
@@ -442,7 +442,7 @@ public sealed class LoginService
     {
         if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
         {
-            return "登录 worker 认证失败；检查 WORKER_TOKEN。";
+            return "登录 worker 认证失败：worker 与网关的 WORKER_TOKEN 不一致。";
         }
 
         if (response.StatusCode == System.Net.HttpStatusCode.Conflict)

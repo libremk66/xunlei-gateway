@@ -95,12 +95,30 @@ def env(name, default=""):
     return (os.environ.get(name) or default).strip()
 
 
+def read_secret_file(name):
+    """零配置部署：从网关数据目录读取自动生成的 bridge token。"""
+    candidates = [
+        env("FEISHU_BRIDGE_TOKEN_FILE"),
+        "/data/secrets/" + name,
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "secrets", name),
+    ]
+    for path in candidates:
+        if path and os.path.isfile(path):
+            try:
+                value = open(path, encoding="utf-8").read().strip()
+                if value:
+                    return value
+            except OSError:
+                pass
+    return ""
+
+
 def env_config():
     return {
         "app_id": env("FEISHU_APP_ID"),
         "app_secret": env("FEISHU_APP_SECRET"),
         "allowed_open_id": env("FEISHU_ALLOWED_OPEN_ID"),
-        "bridge_token": env("FEISHU_BRIDGE_TOKEN"),
+        "bridge_token": env("FEISHU_BRIDGE_TOKEN") or read_secret_file("feishu_bridge_token"),
         "gateway_url": env("FEISHU_GATEWAY_URL", "http://127.0.0.1:18080").rstrip("/"),
         "api_base": env("FEISHU_API_BASE", "https://open.feishu.cn").rstrip("/"),
         "source": "env",
@@ -174,34 +192,46 @@ def watch_config(cfg):
             os._exit(3)
 
 
+def app_configured(cfg):
+    """飞书应用凭据（App ID/Secret/Open ID）是否已配置。"""
+    return bool(cfg.get("app_id") and cfg.get("app_secret") and cfg.get("allowed_open_id"))
+
+
 def load_config():
     cfg = env_config()
     payload = fetch_gateway_config(cfg["gateway_url"], cfg["bridge_token"])
     if payload is not None:
         cfg = apply_gateway_config(cfg, payload)
 
-    missing = [
-        name
-        for name, key in (
-            ("FEISHU_APP_ID", "app_id"),
-            ("FEISHU_APP_SECRET", "app_secret"),
-            ("FEISHU_ALLOWED_OPEN_ID", "allowed_open_id"),
-            ("FEISHU_BRIDGE_TOKEN", "bridge_token"),
-        )
-        if not cfg[key]
-    ]
-    if missing:
-        raise ConfigError("缺少飞书配置：" + ", ".join(missing))
-
-    if not cfg["allowed_open_id"].startswith("ou_"):
-        raise ConfigError("FEISHU_ALLOWED_OPEN_ID 应以 ou_ 开头，不要带 open_id= 前缀。")
+    if not cfg["bridge_token"]:
+        raise ConfigError("缺少飞书配置：FEISHU_BRIDGE_TOKEN")
 
     if not cfg.get("api_base", "").startswith(("http://", "https://")):
         raise ConfigError("FEISHU_API_BASE 必须是 http:// 或 https:// 地址。")
 
-    if not cfg["gateway_url"].startswith(("http://127.0.0.1", "http://localhost")):
-        raise ConfigError("FEISHU_GATEWAY_URL 必须指向本机回环地址。")
+    if not cfg["gateway_url"].startswith(("http://127.0.0.1", "http://localhost", "http://gateway", "http://xunlei-gateway")):
+        raise ConfigError("FEISHU_GATEWAY_URL 必须指向本机回环地址或内部网关地址。")
 
+    if cfg.get("allowed_open_id") and not cfg["allowed_open_id"].startswith("ou_"):
+        raise ConfigError("FEISHU_ALLOWED_OPEN_ID 应以 ou_ 开头，不要带 open_id= 前缀。")
+
+    if app_configured(cfg) and not cfg.get("api_base", "").startswith(("http://", "https://")):
+        raise ConfigError("FEISHU_API_BASE 必须是 http:// 或 https:// 地址。")
+
+    return cfg
+
+
+def wait_for_app_config(cfg):
+    """零配置部署：设置页尚未保存飞书 App 配置时等待，而不是退出。"""
+    if app_configured(cfg):
+        return cfg
+    LOG.info("feishu app config not set yet; waiting for WebUI settings")
+    while not app_configured(cfg):
+        time.sleep(10)
+        try:
+            cfg = load_config()
+        except ConfigError as exc:
+            LOG.warning("feishu config not ready: %s", exc)
     return cfg
 
 
@@ -509,6 +539,7 @@ def main():
         callback = build_discovery_handler()
         print("请用飞书私聊机器人发送任意一条消息；收到后打印 open_id 并退出。", flush=True)
     else:
+        cfg = wait_for_app_config(cfg)
         client = (
             lark.Client.builder()
             .app_id(cfg["app_id"])
