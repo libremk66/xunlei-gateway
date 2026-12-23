@@ -1,0 +1,101 @@
+@model DownloadModel
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+<div class="panel">
+    <form method="post" asp-page="/Download" asp-page-handler="Analyze" enctype="multipart/form-data" class="stack">
+        @Html.AntiForgeryToken()
+        <div class="form-grid">
+            <label>
+                目标设备
+                <select name="Target" required>
+                    @if (Model.Clients.Count == 0)
+                    {
+                        <option value="">（没有可用设备）</option>
+                    }
+                    @foreach (var client in Model.Clients)
+                    {
+                        <option value="@client.Target" selected="@(client.Target == Model.Target)">
+                            @client.ClientName · @UiText.PhaseLabel(client.Phase)
+                        </option>
+                    }
+                </select>
+            </label>
+
+            <label>
+                目标目录 ID（可选）
+                <input name="FolderId" value="@Model.FolderId" placeholder="留空使用默认目录" />
+            </label>
+
+            <label class="span-2">
+                下载地址
+                <textarea name="DownloadUrl" placeholder="magnet:?xt=urn:btih:... 或 https://... 或 ed2k://...">@Model.DownloadUrl</textarea>
+            </label>
+
+            <label class="span-2">
+                或选择 .torrent 种子文件（本地解析为磁力，不会上传到别处）
+                <input type="file" name="TorrentFile" accept=".torrent,application/x-bittorrent" />
+            </label>
+        </div>
+
+        <div class="row">
+            <button type="submit">分析文件</button>
+        </div>
+    </form>
+</div>
+
+@if (Model.Files.Count > 0)
+{
+    <div class="panel">
+        <div class="panel-head">
+            <h2>文件选择</h2>
+            <span class="muted small">共 @Model.FileCount 个文件</span>
+            @if (!string.IsNullOrWhiteSpace(Model.InfoHash))
+            {
+                <span class="mono-chip" title="@Model.InfoHash">infohash @UiText.ShortId(Model.InfoHash, 8, 6)</span>
+            }
+            <span class="spacer"></span>
+            <a href="#" class="btn-ghost btn-sm" onclick="document.querySelectorAll('input[name=SelectedIndices]').forEach(c=>c.checked=true);return false;">全选</a>
+            <a href="#" class="btn-ghost btn-sm" onclick="document.querySelectorAll('input[name=SelectedIndices]').forEach(c=>c.checked=false);return false;">全不选</a>
+        </div>
+
+        @if (Model.Message is not null)
+        {
+            <div class="flash" role="status">@Model.Message</div>
+        }
+
+        <form method="post" asp-page="/Download" asp-page-handler="Submit">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="AnalysisId" value="@Model.AnalysisId" />
+            <input type="hidden" name="FolderId" value="@Model.FolderId" />
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th scope="col" class="checkbox-col"></th><th scope="col">文件</th><th scope="col">大小</th></tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var file in Model.Files)
+                    {
+                        <tr>
+                            <td><input type="checkbox" name="SelectedIndices" value="@file.Index" checked aria-label="选择 @file.Name" /></td>
+                            <td>
+                                <div class="row">
+                                    <span class="file-index">#@file.Index</span>
+                                    <span>@file.Name</span>
+                                </div>
+                            </td>
+                            <td>@IndexModel.FormatBytes(file.Size)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <div class="row form-actions">
+                <button type="submit">提交选中文件</button>
+            </div>
+        </form>
+    </div>
+}

@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# Playwright 官方镜像已带 Chromium；Python 包需显式安装。
+FROM mcr.microsoft.com/playwright/python:v1.62.0-noble
+
+RUN pip install --no-cache-dir playwright==1.62.0
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    HOME=/tmp
+
+WORKDIR /app
+
+USER root
+RUN mkdir -p /app/scripts && chown -R 1000:1000 /app
+COPY --chown=1000:1000 scripts/xunlei-login-worker.py /app/scripts/xunlei-login-worker.py
+
+USER 1000:1000
+EXPOSE 18082
+
+ENTRYPOINT ["python3", "/app/scripts/xunlei-login-worker.py"]

@@ -1,0 +1,20 @@
+@page
+@model ErrorModel
+@{
+    ViewData["Title"] = "错误";
+}
+
+<div class="login-wrap">
+    <div class="panel auth-card">
+        <span class="kicker">请求失败</span>
+        <h1>出错了</h1>
+        <p class="sub">请查看网关日志。</p>
+        @if (!string.IsNullOrWhiteSpace(Model.RequestId))
+        {
+            <p class="mono-chip" title="Request ID">Request ID: @Model.RequestId</p>
+        }
+        <div class="row form-actions">
+            <a class="btn btn-secondary" asp-page="/Index">返回首页</a>
+        </div>
+    </div>
+</div>

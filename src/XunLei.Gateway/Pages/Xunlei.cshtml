@@ -1,0 +1,159 @@
+@page
+@model XunleiModel
+@{
+    ViewData["Title"] = "迅雷账号";
+}
+
+<div class="page-head">
+    <div>
+        <h1>迅雷账号</h1>
+    </div>
+</div>
+
+@if (Model.ShowLoginSuccess)
+{
+    <div class="alert alert-ok" role="status">
+        登录成功，token 已保存 / 刷新（@Model.LoginSuccessAt）。
+    </div>
+}
+else if (Model.ShowLoginFailure)
+{
+    <div class="alert alert-error">最近一次登录未完成：@Model.LoginFailureText</div>
+}
+
+@if (Model.Message is not null)
+{
+    <div class="flash" role="status">@Model.Message</div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+<div class="metric-grid">
+    <div class="metric-card">
+        <div class="label">保存的账号</div>
+        <div class="value small">@(Model.SavedUsername ?? "未保存")</div>
+    </div>
+    <div class="metric-card">
+        <div class="label">Token 来源</div>
+        <div class="value small">@(Model.HasStoredToken ? "加密存储" : "env / 未配置")</div>
+    </div>
+    <div class="metric-card">
+        <div class="label">Token 过期</div>
+        <div class="value small">@IndexModel.FormatExpiry(Model.TokenExpiresAt)</div>
+    </div>
+    <div class="metric-card">
+        <div class="label">Token 刷新</div>
+        <div class="value small">@(Model.TokenUpdatedAt?.ToLocalTime().ToString("MM-dd HH:mm") ?? "未记录")</div>
+    </div>
+    <div class="metric-card">
+        <div class="label">自动续期凭据</div>
+        <div class="value small">@(Model.HasRefreshToken ? "已捕获" : "未捕获")</div>
+    </div>
+    <div class="metric-card">
+        <div class="label">登录 Worker</div>
+        <div class="value small">@(Model.LoginConfigured ? "已配置" : "未配置")</div>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-head"><h2>保存账号</h2></div>
+    <form method="post" asp-page-handler="SaveAccount" class="stack">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="error"></div>
+        <div class="form-grid">
+            <label>
+                手机号
+                <input asp-for="Username" autocomplete="username" placeholder="+86..." />
+            </label>
+            <label>
+                密码
+                <input asp-for="Password" type="password" autocomplete="current-password" />
+            </label>
+        </div>
+        <div class="row">
+            <button type="submit">保存账号</button>
+        </div>
+    </form>
+    @if (Model.HasCredentials)
+    {
+        <form method="post" asp-page-handler="ClearAccount" onsubmit="return confirm('删除保存的迅雷账号密码？');" class="stack-spaced">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="danger btn-sm">删除保存的账号</button>
+        </form>
+    }
+</div>
+
+<div class="panel">
+    <div class="panel-head"><h2>迅雷登录</h2></div>
+    @if (!Model.LoginConfigured)
+    {
+        <div class="alert alert-error">项目内登录未配置：需要 CREDENTIAL_MASTER_KEY、WORKER_TOKEN 与登录 worker。</div>
+    }
+    else
+    {
+        <div class="choice-grid">
+            <div class="choice-card">
+                <h3>网页登录</h3>
+                <p>在本页内嵌浏览器里完成登录，支持短信验证码、图片 / 滑块验证。</p>
+                <form method="post" asp-page-handler="StartInteractiveLogin">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="secondary">开始网页登录</button>
+                </form>
+            </div>
+            <div class="choice-card">
+                <h3>短信码</h3>
+                <p>无头打开登录页并请求短信，验证码在 WebUI 或飞书输入。</p>
+                @if (!Model.HasCredentials)
+                {
+                    <p class="hint">请先保存手机号和密码。</p>
+                    <button type="button" class="secondary" disabled>发送短信并开始登录</button>
+                }
+                else
+                {
+                    <form method="post" asp-page-handler="StartSmsLogin" onsubmit="return confirm('将向保存的手机号发送迅雷短信验证码，继续？');">
+                        @Html.AntiForgeryToken()
+                        <button type="submit">发送短信并开始登录</button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<div class="panel">
+    <div class="panel-head"><h2>说明</h2></div>
+    <ul class="muted">
+        <li>登录成功后 token 写入加密存储并立即生效。</li>
+        <li>有 refresh_token 时到期前 2 小时自动续期，失败会发飞书提醒。</li>
+    </ul>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const initial = "@Model.LastOutcomeAtMs";
+            const timer = setInterval(async () => {
+                const el = document.activeElement;
+                if (el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) {
+                    return;
+                }
+                try {
+                    const response = await fetch("?handler=LoginState", {
+                        headers: { "Accept": "application/json" },
+                        cache: "no-store",
+                    });
+                    if (!response.ok) return;
+                    const state = await response.json();
+                    if (String(state.at ?? 0) !== initial) {
+                        clearInterval(timer);
+                        location.reload();
+                    }
+                } catch {
+                    // 网络抖动时等下个周期。
+                }
+            }, 3000);
+        })();
+    </script>
+}

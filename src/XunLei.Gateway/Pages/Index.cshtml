@@ -1,0 +1,97 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "仪表盘";
+}
+
+<div class="page-head">
+    <div>
+        <h1>仪表盘</h1>
+    </div>
+</div>
+
+<div class="metric-grid">
+    <div class="metric-card">
+        <div class="label">认证模式</div>
+        <div class="value small">@UiText.AuthModeLabel(Model.AuthMode)</div>
+    </div>
+    <div class="metric-card">
+        <div class="label">迅雷账号</div>
+        <div class="value small" title="@Model.AccountName">@(Model.AccountName ?? (Model.AccountError is null ? "—" : "校验失败"))</div>
+        <div class="meta">@(Model.AccountError ?? "已连接")</div>
+    </div>
+    <div class="metric-card">
+        <div class="label">在线设备</div>
+        <div class="value">@Model.RunningCount <span class="subvalue">/ @Model.DeviceCount</span></div>
+    </div>
+    <div class="metric-card">
+        <div class="label">Token 过期</div>
+        <div class="value small">@IndexModel.FormatExpiry(Model.TokenExpiresAt)</div>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-head">
+        <h2>设备</h2>
+    </div>
+
+    @if (Model.DeviceError is not null)
+    {
+        <div class="alert alert-error">@Model.DeviceError</div>
+    }
+    else if (Model.Devices.Count == 0)
+    {
+        <div class="empty">没有设备。确认 NAS 上的迅雷客户端已登录同一账号。</div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th scope="col">设备</th><th scope="col">状态</th><th scope="col">设备标识</th><th scope="col">操作</th></tr>
+                </thead>
+                <tbody>
+                @foreach (var device in Model.Devices)
+                {
+                    <tr>
+                        <td>@device.ClientName</td>
+                        <td>
+                            <span class="badge @UiText.PhaseClass(device.Phase)">@UiText.PhaseLabel(device.Phase)</span>
+                        </td>
+                        <td>
+                            <span class="mono-chip" title="@device.Target">@UiText.ShortId(device.Target)</span>
+                        </td>
+                        <td>
+                            @if (device.Phase == "PHASE_TYPE_RUNNING")
+                            {
+                                <div class="action-group">
+                                    <a class="btn btn-secondary btn-sm" asp-page="/Download"
+                                       asp-route-target="@device.Target" data-add-task>加任务</a>
+                                    <a class="btn-ghost btn-sm" asp-page="/Tasks"
+                                       asp-route-target="@device.Target">任务</a>
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="muted small">—</span>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<dialog id="download-dialog" class="modal" aria-labelledby="download-dialog-title">
+    <div class="modal-head">
+        <h2 id="download-dialog-title">加任务</h2>
+        <button type="button" class="btn-ghost btn-sm" data-download-close aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body" data-download-body></div>
+</dialog>
+
+@section Scripts {
+    <script src="~/js/download-modal.js" asp-append-version="true"></script>
+}

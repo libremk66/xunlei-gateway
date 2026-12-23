@@ -1,0 +1,151 @@
+@page
+@model XunleiLoginModel
+@{
+    ViewData["Title"] = "迅雷短信登录";
+}
+
+<div class="page-head">
+    <div>
+        <h1>迅雷登录</h1>
+    </div>
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+
+<div class="panel">
+    <div class="panel-head">
+        <h2>登录状态</h2>
+        <span class="badge @(Model.Status?.Status == "success" ? "running" : Model.Status?.Status is "failed" or "expired" or "cancelled" or "manual_required" ? "error" : "pending")">
+            @Model.StatusText
+        </span>
+        @if (Model.Status is not null)
+        {
+            <span class="mono-chip" title="登录会话 ID">session @Model.Id</span>
+        }
+    </div>
+
+    @if (Model.Status is null)
+    {
+        <p class="muted">没有登录会话。</p>
+    }
+    else if (Model.Status.Status == "waiting_manual")
+    {
+        <div class="status-stack">
+            <p>请在下方浏览器画面中完成登录（短信验证码、图片 / 滑块验证都可以）。</p>
+            <div class="browser-view" id="browser-view" data-browser-view
+                 data-frame-url="?handler=Frame&id=@Uri.EscapeDataString(Model.Id ?? "")"
+                 data-input-url="?handler=Input&id=@Uri.EscapeDataString(Model.Id ?? "")"
+                 data-state-url="?handler=State&id=@Uri.EscapeDataString(Model.Id ?? "")">
+                @Html.AntiForgeryToken()
+                <div class="browser-toolbar" id="browser-toolbar"></div>
+                <div class="browser-screen" id="browser-screen">
+                    <img id="browser-frame" alt="迅雷登录页面" draggable="false" />
+                </div>
+                <div class="browser-input-row">
+                    <input id="browser-text" type="text" autocomplete="off"
+                           placeholder="点击画面里的输入框后在此输入文字（手机号 / 密码 / 短信码）" />
+                    <button type="button" class="secondary btn-sm" id="browser-send">输入</button>
+                    <button type="button" class="btn-ghost btn-sm" data-key="Enter">回车</button>
+                    <button type="button" class="btn-ghost btn-sm" data-key="Backspace">退格</button>
+                    <button type="button" class="btn-ghost btn-sm" data-key="Tab">Tab</button>
+                </div>
+                <p class="muted small" id="browser-status">连接中…</p>
+            </div>
+        </div>
+    }
+    else if (Model.Status.Status == "sms_requested")
+    {
+        <div class="status-stack">
+            <p>请查看手机短信，输入 6 位验证码。</p>
+            @if (Model.FeishuEnabled)
+            {
+                <p class="muted small">也可在飞书私聊回复 <span class="mono">XL-@Model.Id 验证码</span>，两处提交一次即可。</p>
+            }
+            <form method="post" asp-page-handler="Sms" class="stack">
+                @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="Id" />
+                <label>
+                    短信验证码
+                    <input asp-for="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" autofocus />
+                </label>
+                <div class="row">
+                    <button type="submit">提交验证码</button>
+                </div>
+            </form>
+        </div>
+    }
+    else if (Model.Status.Status == "success")
+    {
+        <div class="status-stack">
+            <div class="alert alert-ok">登录成功，token 已保存。</div>
+            <p class="muted small">过期时间：@IndexModel.FormatExpiry(Model.Status.ExpiresAt)</p>
+            <div class="row">
+                <a class="btn btn-secondary" asp-page="/Xunlei">返回迅雷账号</a>
+                <a class="btn-ghost" asp-page="/Index">返回仪表盘</a>
+            </div>
+        </div>
+    }
+    else if (Model.Status.Status is "failed" or "expired" or "cancelled" or "manual_required")
+    {
+        <div class="status-stack">
+            <div class="alert alert-error">@(Model.Status.Error ?? "登录没有完成。")</div>
+            @if (Model.Status.Status == "manual_required")
+            {
+                <p class="muted small">需要人工完成图片 / 滑块验证，可重试或继续使用现有 token。</p>
+            }
+            <div><a asp-page="/Xunlei">返回重试</a></div>
+        </div>
+    }
+    else
+    {
+        <p class="muted small">页面会自动刷新。</p>
+    }
+
+    @if (Model.Status is not null && Model.Status.Status is not "success" and not "failed" and not "expired" and not "cancelled")
+    {
+        <form method="post" asp-page-handler="Cancel" class="stack-spaced">
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="Id" />
+            <button type="submit" class="secondary">取消登录</button>
+        </form>
+    }
+</div>
+
+@section Scripts {
+    @if (Model.ShouldRefresh)
+    {
+        <script>setTimeout(() => location.reload(), 2000);</script>
+    }
+    @if (Model.Status?.Status == "waiting_manual")
+    {
+        <script src="~/js/browser-view.js" asp-append-version="true"></script>
+    }
+    @if (Model.Status?.Status == "sms_requested" && Model.FeishuEnabled)
+    {
+        <script>
+            (() => {
+                const id = @Json.Serialize(Model.Id);
+                const url = `?handler=State&id=${encodeURIComponent(id || "")}`;
+                const timer = setInterval(async () => {
+                    try {
+                        const response = await fetch(url, {
+                            headers: { "Accept": "application/json" },
+                            cache: "no-store",
+                        });
+                        if (!response.ok) return;
+                        const state = await response.json();
+                        if (state.status && state.status !== "sms_requested") {
+                            clearInterval(timer);
+                            location.reload();
+                        }
+                    } catch {
+                        // 网络抖动时等下个周期。
+                    }
+                }, 3000);
+            })();
+        </script>
+    }
+}

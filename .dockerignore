@@ -1,0 +1,16 @@
+.git
+.github
+.env
+algorithms.local.json
+data
+*.db
+*.db-*
+*.log
+*.pid
+**/bin
+**/obj
+**/__pycache__
+**/*.pyc
+tests
+docs
+*.tar.gz

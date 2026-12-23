@@ -1,0 +1,30 @@
+@page
+@model XunLei.Gateway.Pages.Account.LoginModel
+@{
+    ViewData["Title"] = "管理员登录";
+}
+
+<div class="login-wrap">
+    <div class="panel auth-card">
+        <img class="brand-mark" src="~/logo.png" width="34" height="34" alt="" asp-append-version="true" />
+        <span class="kicker">xunlei-gateway</span>
+        <h1>管理员登录</h1>
+
+        <form method="post" class="stack">
+            @Html.AntiForgeryToken()
+            <input type="hidden" asp-for="ReturnUrl" />
+            <div asp-validation-summary="ModelOnly" class="error"></div>
+
+            <label>
+                用户名
+                <input asp-for="Username" autocomplete="username" autofocus />
+            </label>
+            <label>
+                密码
+                <input asp-for="Password" type="password" autocomplete="current-password" />
+            </label>
+
+            <button type="submit">登录</button>
+        </form>
+    </div>
+</div>

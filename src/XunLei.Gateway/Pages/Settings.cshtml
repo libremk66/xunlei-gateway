@@ -1,0 +1,154 @@
+@page
+@model SettingsModel
+@{
+    ViewData["Title"] = "设置";
+}
+
+<div class="page-head">
+    <div>
+        <h1>设置</h1>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-head"><h2>运行状态</h2></div>
+    <div class="table-wrap">
+        <table class="table-plain">
+            <tbody>
+                <tr><th scope="row">网关版本</th><td>v@(UiText.AppVersion)</td></tr>
+                <tr><th scope="row">认证模式</th><td>@UiText.AuthModeLabel(Model.AuthMode)</td></tr>
+                <tr><th scope="row">Token 过期</th><td>@IndexModel.FormatExpiry(Model.TokenExpiresAt)</td></tr>
+                <tr><th scope="row">API Key</th><td>@(Model.ApiKeyEnabled ? "已启用" : "未启用")</td></tr>
+                <tr><th scope="row">迅雷客户端版本</th><td>@Model.ClientVersion</td></tr>
+                <tr><th scope="row">数据库</th><td class="mono">@Model.DatabasePath</td></tr>
+                <tr><th scope="row">Swagger</th><td><a href="/swagger" target="_blank" rel="noreferrer">打开接口文档</a></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="panel">
+    <div class="panel-head"><h2>修改管理员密码</h2></div>
+    <form method="post" asp-page-handler="ChangePassword" class="stack">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="error"></div>
+
+        <label>
+            当前密码
+            <input asp-for="CurrentPassword" type="password" autocomplete="current-password" />
+        </label>
+        <label>
+            新密码（至少 8 位）
+            <input asp-for="NewPassword" type="password" autocomplete="new-password" />
+        </label>
+        <label>
+            再输一次新密码
+            <input asp-for="ConfirmPassword" type="password" autocomplete="new-password" />
+        </label>
+
+        <button type="submit">更新密码</button>
+    </form>
+</div>
+
+<div class="panel">
+    <div class="panel-head"><h2>通知</h2></div>
+    <form method="post" asp-page-handler="Notifications" class="stack">
+        @Html.AntiForgeryToken()
+        <label class="check-row">
+            <input asp-for="TaskNotifyEnabled" type="checkbox" />
+            任务完成 / 失败时发飞书通知
+        </label>
+        <label class="check-row">
+            <input asp-for="HealthNotifyEnabled" type="checkbox" />
+            登录 worker / 飞书 sidecar 掉线时发飞书通知
+        </label>
+        <button type="submit">保存通知设置</button>
+    </form>
+</div>
+
+<div class="panel">
+    <div class="panel-head">
+        <h2>迅雷签名盐链</h2>
+        <span class="spacer"></span>
+        <span class="muted small">
+            来源：@(Model.XunleiAlgorithmsSource == "db" ? "数据库" :
+                    Model.XunleiAlgorithmsSource == "env" ? "环境变量" : "未配置")
+        </span>
+    </div>
+    <form method="post" asp-page-handler="Xunlei" class="stack">
+        @Html.AntiForgeryToken()
+        @if (Model.XunleiError is not null)
+        {
+            <div class="alert alert-error">@Model.XunleiError</div>
+        }
+        <label>
+            XUNLEI_ALGORITHMS
+            <textarea asp-for="XunleiAlgorithms" rows="6" spellcheck="false"
+                      placeholder='[{"salt":"..."}]'></textarea>
+        </label>
+        <p class="muted small">从 pan.xunlei.com 的 <code>browser-token-copy-full.js</code> 提取；留空保存恢复环境变量。</p>
+        <button type="submit">保存盐链</button>
+    </form>
+</div>
+
+<div class="panel">
+    <div class="panel-head">
+        <h2>飞书</h2>
+        <span class="spacer"></span>
+        <span class="badge @(Model.FeishuSecretSet ? "complete" : "paused")">
+            @(Model.FeishuSecretSet ? "已配置" : "未配置")
+        </span>
+    </div>
+    <form method="post" asp-page-handler="Feishu" class="stack">
+        @Html.AntiForgeryToken()
+        @if (Model.FeishuError is not null)
+        {
+            <div class="alert alert-error">@Model.FeishuError</div>
+        }
+        <div class="form-grid">
+            <label>
+                App ID
+                <input asp-for="FeishuAppId" autocomplete="off" placeholder="cli_…" />
+                <span asp-validation-for="FeishuAppId" class="error"></span>
+            </label>
+            <label>
+                App Secret
+                <input asp-for="FeishuAppSecret" type="password" autocomplete="new-password"
+                       placeholder="@(Model.FeishuSecretSet ? "已配置，留空保持不变" : "填写 App Secret")" />
+                <span asp-validation-for="FeishuAppSecret" class="error"></span>
+            </label>
+            <label>
+                Allowed Open ID
+                <input asp-for="FeishuAllowedOpenId" autocomplete="off" placeholder="ou_…" />
+                <span asp-validation-for="FeishuAllowedOpenId" class="error"></span>
+            </label>
+            <label>
+                API Base
+                <input asp-for="FeishuApiBase" placeholder="https://open.feishu.cn" />
+                <span asp-validation-for="FeishuApiBase" class="error"></span>
+            </label>
+        </div>
+        <label class="check-row">
+            <input type="checkbox" name="FeishuClear" value="true" checked="@Model.FeishuClear" />
+            清除数据库配置，改回使用部署环境变量
+        </label>
+        <p class="muted small">保存后立即生效；飞书 sidecar 约 10–30 秒内自动重连。</p>
+        <button type="submit">保存飞书设置</button>
+    </form>
+    <p class="muted small">
+        配置来源：@Model.FeishuSourceLabel
+        @if (Model.FeishuUpdatedAt is { } updated)
+        {
+            <span> · 更新于 @updated.ToString("yyyy-MM-dd HH:mm")</span>
+        }
+        <span> · Bridge Token：@(Model.FeishuBridgeConfigured ? "已由部署环境设置" : "未设置")</span>
+    </p>
+</div>
+
+<div class="panel">
+    <div class="panel-head"><h2>安全提示</h2></div>
+    <ul class="muted">
+        <li>仅在可信网络（LAN / VPN）使用，不要直接暴露公网。</li>
+        <li>建议使用专用迅雷账号；账号风控与条款风险请自行评估。</li>
+    </ul>
+</div>

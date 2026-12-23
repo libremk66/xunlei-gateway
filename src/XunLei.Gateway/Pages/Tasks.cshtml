@@ -1,0 +1,159 @@
+@page
+@model TasksModel
+@{
+    ViewData["Title"] = "任务";
+}
+
+<div class="page-head">
+    <div>
+        <h1>任务</h1>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.Target))
+    {
+        <div class="page-actions">
+            <a class="btn" asp-page="/Download" asp-route-target="@Model.Target">加任务</a>
+        </div>
+    }
+</div>
+
+<div class="panel">
+    <form method="get" class="filter-form">
+        <label>
+            设备
+            <select name="Target" onchange="this.form.submit()">
+                @if (Model.Clients.Count == 0)
+                {
+                    <option value="">（没有设备）</option>
+                }
+                @foreach (var client in Model.Clients)
+                {
+                    <option value="@client.Target" selected="@(client.Target == Model.Target)">
+                        @client.ClientName · @UiText.PhaseLabel(client.Phase)
+                    </option>
+                }
+            </select>
+        </label>
+        <label>
+            状态
+            <select name="Status" onchange="this.form.submit()">
+                <option value="downloading" selected="@(Model.Status == "downloading")">下载中</option>
+                <option value="completed" selected="@(Model.Status == "completed")">已完成</option>
+                <option value="all" selected="@(Model.Status == "all")">全部</option>
+            </select>
+        </label>
+        <div class="filter-action">
+            <button type="submit">刷新</button>
+        </div>
+    </form>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Target))
+    {
+        <div class="meta-line filter-meta">
+            <span>设备 ID</span>
+            <span class="mono-chip" title="@Model.Target">@UiText.ShortId(Model.Target, 14, 8)</span>
+        </div>
+    }
+</div>
+
+@if (Model.Error is not null)
+{
+    <div class="alert alert-error">@Model.Error</div>
+}
+else if (string.IsNullOrWhiteSpace(Model.Target))
+{
+    <div class="empty">先选择一个设备。</div>
+}
+else if (Model.Tasks.Count == 0)
+{
+    <div class="empty">当前没有任务。</div>
+}
+else
+{
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">任务</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">进度</th>
+                    <th scope="col">大小</th>
+                    <th scope="col">InfoHash</th>
+                    <th scope="col">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var task in Model.Tasks)
+            {
+                <tr>
+                    <td>
+                        <div>@task.Name</div>
+                        <div class="muted small mono" title="@task.Id">@UiText.ShortId(task.Id, 8, 4)</div>
+                    </td>
+                    <td>
+                        <span class="badge @UiText.PhaseClass(task.Phase)">@UiText.PhaseLabel(task.Phase)</span>
+                    </td>
+                    <td>
+                        <div class="progress"><span style="width: @(task.Progress)%;"></span></div>
+                        <div class="progress-label">@task.Progress%</div>
+                    </td>
+                    <td>@task.SizeText</td>
+                    <td>
+                        @if (string.IsNullOrWhiteSpace(task.InfoHash))
+                        {
+                            <span class="muted">—</span>
+                        }
+                        else
+                        {
+                            <span class="mono-chip" title="@task.InfoHash">@UiText.ShortId(task.InfoHash, 8, 6)</span>
+                        }
+                    </td>
+                    <td>
+                        <div class="action-group">
+                            @if (task.Phase == "PHASE_TYPE_PAUSED")
+                            {
+                                <form method="post" asp-page-handler="Action">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="target" value="@Model.Target" />
+                                    <input type="hidden" name="taskId" value="@task.Id" />
+                                    <input type="hidden" name="action" value="resume" />
+                                    <input type="hidden" name="Status" value="@Model.Status" />
+                                    <button type="submit" class="secondary btn-sm">继续</button>
+                                </form>
+                            }
+                            else if (task.Phase != "PHASE_TYPE_COMPLETE")
+                            {
+                                <form method="post" asp-page-handler="Action">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="target" value="@Model.Target" />
+                                    <input type="hidden" name="taskId" value="@task.Id" />
+                                    <input type="hidden" name="action" value="pause" />
+                                    <input type="hidden" name="Status" value="@Model.Status" />
+                                    <button type="submit" class="secondary btn-sm">暂停</button>
+                                </form>
+                            }
+                            <form method="post" asp-page-handler="Action" onsubmit="return confirm('只删除任务，不删除文件。继续？');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="target" value="@Model.Target" />
+                                <input type="hidden" name="taskId" value="@task.Id" />
+                                <input type="hidden" name="action" value="delete" />
+                                <input type="hidden" name="Status" value="@Model.Status" />
+                                <button type="submit" class="secondary btn-sm">删除任务</button>
+                            </form>
+                            <form method="post" asp-page-handler="Action"
+                                  onsubmit="return confirm('将同时删除 NAS 上的文件，不可恢复。确认继续？');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="target" value="@Model.Target" />
+                                <input type="hidden" name="taskId" value="@task.Id" />
+                                <input type="hidden" name="action" value="delete" />
+                                <input type="hidden" name="deleteFiles" value="true" />
+                                <input type="hidden" name="Status" value="@Model.Status" />
+                                <button type="submit" class="danger btn-sm">删除任务+文件</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
